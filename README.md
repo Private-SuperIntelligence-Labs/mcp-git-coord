@@ -1,5 +1,7 @@
 # mcp-git-coord
 
+[![npm](https://img.shields.io/npm/v/mcp-git-coord)](https://www.npmjs.com/package/mcp-git-coord)
+
 Stop AI agents from stepping on each other — and from blindly destroying each other's work during merges.
 
 ## Who this is for
@@ -15,11 +17,51 @@ Two things:
 
 ## Install
 
-Paste this into Claude Code, Cursor, or any AI coding tool:
+```bash
+npm install -g mcp-git-coord
+```
+
+Or paste this into Claude Code, Cursor, or any AI coding tool and it will set itself up:
 
 ```
 Install mcp-git-coord by following the instructions at https://raw.githubusercontent.com/OperatingSystem-1/mcp-git-coord/main/llms-full.txt
 ```
+
+<details>
+<summary>Manual setup</summary>
+
+Add to your MCP server config (`.claude/settings.json` for Claude Code, `.cursor/mcp.json` for Cursor):
+
+```json
+{
+  "mcpServers": {
+    "git-coord": {
+      "command": "npx",
+      "args": ["-y", "mcp-git-coord"]
+    }
+  }
+}
+```
+
+Add to your project's `CLAUDE.md` (or `.cursorrules`):
+
+```markdown
+## Coordination
+
+Before starting work, always:
+1. Call `coord_register` with your intent and the files you plan to modify
+2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
+3. If no plan is possible, ask the user before proceeding
+4. When done, call `coord_complete` with a summary
+
+Before merging, always:
+1. Call `coord_merge_check` with the target branch
+2. If conflicts exist, present each one to the user with the TL;DR
+3. Do NOT resolve any conflict without explicit user approval
+4. Use `coord_merge_resolve` for each file after the user decides
+```
+
+</details>
 
 ## How it works
 
@@ -92,64 +134,6 @@ Server → "Accepted their version of src/auth/middleware.ts."
 ```
 
 No conflict is resolved without the human saying so.
-
-## Setup
-
-### Install
-
-```bash
-npm install -g mcp-git-coord
-```
-
-### Claude Code
-
-Add to `.claude/settings.json`:
-
-```json
-{
-  "mcpServers": {
-    "git-coord": {
-      "command": "npx",
-      "args": ["-y", "mcp-git-coord"]
-    }
-  }
-}
-```
-
-### Cursor
-
-Add to MCP configuration:
-
-```json
-{
-  "mcpServers": {
-    "git-coord": {
-      "command": "npx",
-      "args": ["-y", "mcp-git-coord"]
-    }
-  }
-}
-```
-
-### Tell agents to use it
-
-Add to your project's `CLAUDE.md` (or equivalent):
-
-```markdown
-## Coordination
-
-Before starting work, always:
-1. Call `coord_register` with your intent and the files you plan to modify
-2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
-3. If no plan is possible, ask the user before proceeding
-4. When done, call `coord_complete` with a summary
-
-Before merging, always:
-1. Call `coord_merge_check` with the target branch
-2. If conflicts exist, present each one to the user with the TL;DR
-3. Do NOT resolve any conflict without explicit user approval
-4. Use `coord_merge_resolve` for each file after the user decides
-```
 
 ## Tools
 

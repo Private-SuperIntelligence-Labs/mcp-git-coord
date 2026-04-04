@@ -6,20 +6,40 @@
   "bin": {
     "mcp-git-coord": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "assets",
+    "llms-full.txt",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OperatingSystem-1/mcp-git-coord"
+  },
+  "homepage": "https://github.com/OperatingSystem-1/mcp-git-coord",
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js"
   },
-  "keywords": ["mcp", "ai", "coordination", "git", "agents", "claude", "cursor", "codex"],
+  "keywords": [
+    "mcp",
+    "ai",
+    "coordination",
+    "git",
+    "agents",
+    "claude",
+    "cursor",
+    "codex"
+  ],
   "author": "Mitosis Labs",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.0",
-    "@types/node": "^22.0.0"
+    "typescript": "^5.6.0"
   }
 }
