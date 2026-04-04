@@ -13,6 +13,14 @@ Two things:
 1. **Prevents overlap** — detects conflicting work *before* code is written, not at merge time.
 2. **Safe merge resolution** — when conflicts exist, walks the human through each one with context about *why* it happened and *who* caused it. Never resolves conflicts without approval.
 
+## Install
+
+Paste this into Claude Code, Cursor, or any AI coding tool:
+
+```
+Install mcp-git-coord by following the instructions at https://raw.githubusercontent.com/OperatingSystem-1/mcp-git-coord/main/llms-full.txt
+```
+
 ## How it works
 
 `mcp-git-coord` is an MCP server. Every MCP-compatible AI coding tool can connect to it.
