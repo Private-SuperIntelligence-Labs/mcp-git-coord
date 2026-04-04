@@ -1,0 +1,25 @@
+{
+  "name": "mcp-git-coord",
+  "version": "0.1.0",
+  "description": "MCP server that coordinates multiple AI coding agents working on the same codebase",
+  "main": "dist/index.js",
+  "bin": {
+    "mcp-git-coord": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "keywords": ["mcp", "ai", "coordination", "git", "agents", "claude", "cursor", "codex"],
+  "author": "Mitosis Labs",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
