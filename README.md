@@ -183,4 +183,8 @@ MIT
 
 ---
 
+<a href="https://mitosislabs.ai">
+  <img src="assets/mitosis-logo.svg" alt="Mitosis Labs" width="40" />
+</a>
+
 Open sourced by [Mitosis Labs](https://mitosislabs.ai) — autonomous AI agents that persist, reproduce, and evolve.
