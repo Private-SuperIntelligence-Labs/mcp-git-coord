@@ -1,112 +1,61 @@
 # mcp-git-coord
 
-An MCP server that coordinates multiple AI coding agents working on the same codebase.
+Stop AI agents from stepping on each other.
 
-## The problem
+## Who this is for
 
-When multiple developers use AI coding tools (Claude Code, Cursor, Codex) on the same repo simultaneously, their agents have no awareness of each other. Two agents can spend 30 minutes making conflicting changes to the same files, only to discover the conflict at merge time.
+Teams where multiple developers use AI coding tools (Claude Code, Cursor, Codex) on the same repo at the same time.
 
-## What this does
+## What it does
 
-`mcp-git-coord` is an MCP server that gives AI agents shared awareness. When an agent starts working, it registers what it's doing. Before making changes, it checks if anyone else is touching the same area. If there's overlap, the agent can plan around it or ask the human.
+Detects overlapping work **before** code is written, not at merge time.
 
-### How it works
+When Developer A's agent starts modifying `src/auth/middleware.ts`, Developer B's agent knows — and either works around it or asks the human.
 
-1. **Register intent** — Agent announces: "I'm modifying the auth middleware in `src/auth/`"
-2. **Check conflicts** — Before editing, agent asks: "Is anyone else working on these files?"
-3. **Coordinate** — If overlap detected: agent sees what the other is doing and adjusts, or flags to the human
-4. **Complete** — Agent marks work as done, freeing the area for others
+## How it works
 
-### The key insight
+`mcp-git-coord` is an MCP server. Every MCP-compatible AI coding tool can connect to it.
 
-Conflict detection at commit time is too late. By then both agents have done the work. This system detects overlap at **intent time** — before code is written.
-
-## Architecture
+**1. Agent registers intent before starting work**
 
 ```
-Developer A (Claude Code)     Developer B (Cursor)     Developer C (Codex)
-        │                            │                         │
-        └──── MCP Protocol ──────────┼─────── MCP Protocol ───┘
-                                     │
-                              ┌──────┴──────┐
-                              │  mcp-git-   │
-                              │  coord      │
-                              │  server     │
-                              └──────┬──────┘
-                                     │
-                              ┌──────┴──────┐
-                              │  Shared     │
-                              │  State      │
-                              │  (file/db)  │
-                              └─────────────┘
+Agent → coord_register("Refactoring auth middleware", files: ["src/auth/middleware.ts"])
+Server → "Registered. No conflicts."
 ```
 
-### State backends
+**2. Another agent checks before touching the same files**
 
-- **File-based** (default): `.git-coord/state.json` in the repo root. Works for small teams, no infrastructure needed.
-- **Redis**: For larger teams or cross-repo coordination. Set `COORD_BACKEND=redis` and `COORD_REDIS_URL`.
-
-## MCP Tools
-
-### `coord_register`
-Register what you're about to work on.
-
-```json
-{
-  "intent": "Refactoring auth middleware to support JWT refresh tokens",
-  "files": ["src/auth/middleware.ts", "src/auth/jwt.ts", "src/auth/types.ts"],
-  "scope": "auth",
-  "estimated_duration": "30m"
-}
+```
+Agent → coord_register("Adding rate limiting to auth", files: ["src/auth/middleware.ts"])
+Server → "⚠️ Conflict: cursor-alex is refactoring auth middleware in the same file."
 ```
 
-Returns: `{ "session_id": "abc123", "conflicts": [] }` or `{ "session_id": "abc123", "conflicts": [{ "session_id": "def456", "agent": "cursor-alex", "intent": "...", "overlapping_files": [...] }] }`
+**3. Agent plans around the conflict or asks the human**
 
-### `coord_check`
-Check if specific files or directories have active work.
-
-```json
-{
-  "files": ["src/auth/middleware.ts"],
-  "scope": "auth"
-}
+```
+Agent → coord_plan(my_intent, conflict)
+Server → "Start with non-overlapping files. Defer auth/middleware.ts until their session completes."
 ```
 
-Returns active sessions touching those files/scopes.
+**4. Agent marks work done when finished**
 
-### `coord_active`
-List all active sessions in the repo.
-
-Returns: all registered sessions with intent, files, agent, start time, estimated duration.
-
-### `coord_complete`
-Mark your session as done.
-
-```json
-{
-  "session_id": "abc123",
-  "summary": "Refactored auth middleware, added refresh token support",
-  "files_changed": ["src/auth/middleware.ts", "src/auth/jwt.ts"]
-}
+```
+Agent → coord_complete(session_id, summary: "Added rate limiting to auth endpoints")
 ```
 
-### `coord_plan`
-Given a conflict, get a suggested plan to work around it.
+Shared state lives in `.git-coord/state.json` in the repo root (gitignored). No infrastructure needed.
 
-```json
-{
-  "my_intent": "Add rate limiting to auth endpoints",
-  "conflict": { "session_id": "def456", "intent": "Refactoring auth middleware", "files": ["src/auth/middleware.ts"] }
-}
+## Setup
+
+### Install
+
+```bash
+npm install -g mcp-git-coord
 ```
-
-Returns: suggested approach to avoid stepping on each other's work.
-
-## Usage
 
 ### Claude Code
 
-Add to your `.claude/settings.json`:
+Add to `.claude/settings.json`:
 
 ```json
 {
@@ -121,7 +70,7 @@ Add to your `.claude/settings.json`:
 
 ### Cursor
 
-Add to your MCP configuration:
+Add to MCP configuration:
 
 ```json
 {
@@ -134,9 +83,9 @@ Add to your MCP configuration:
 }
 ```
 
-### CLAUDE.md integration
+### Tell agents to use it
 
-Add to your project's `CLAUDE.md`:
+Add to your project's `CLAUDE.md` (or equivalent):
 
 ```markdown
 ## Coordination
@@ -148,13 +97,15 @@ Before starting work, always:
 4. When done, call `coord_complete` with a summary
 ```
 
-## Install
+## Tools
 
-```bash
-npm install -g mcp-git-coord
-# or
-npx mcp-git-coord
-```
+| Tool | What it does |
+|------|-------------|
+| `coord_register` | Register intent + files. Returns conflicts immediately. |
+| `coord_check` | Check if files or scopes have active work. |
+| `coord_active` | List all active sessions in the repo. |
+| `coord_complete` | Mark session as done. |
+| `coord_plan` | Given a conflict, suggest a non-overlapping approach. |
 
 ## Development
 
@@ -168,3 +119,7 @@ npm run dev
 ## License
 
 MIT
+
+---
+
+Open sourced by [Mitosis Labs](https://mitosislabs.ai) — the operating system for autonomous AI agents.
