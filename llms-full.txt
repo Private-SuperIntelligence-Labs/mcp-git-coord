@@ -1,0 +1,91 @@
+# mcp-git-coord
+
+MCP server that coordinates multiple AI coding agents working on the same codebase. Prevents overlapping work and provides human-controlled merge conflict resolution with team context.
+
+## Installation
+
+### Step 1: Add the MCP server
+
+Add this to your MCP server configuration:
+
+For Claude Code — add to `.claude/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "git-coord": {
+      "command": "npx",
+      "args": ["-y", "mcp-git-coord"]
+    }
+  }
+}
+```
+
+For Cursor — add to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "git-coord": {
+      "command": "npx",
+      "args": ["-y", "mcp-git-coord"]
+    }
+  }
+}
+```
+
+### Step 2: Add coordination rules to your project
+
+Add this block to your project's CLAUDE.md, .cursorrules, or equivalent agent instructions file:
+
+```markdown
+## Coordination (mcp-git-coord)
+
+Before starting work, always:
+1. Call `coord_register` with your intent and the files you plan to modify
+2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
+3. If no plan is possible, ask the user before proceeding
+4. When done, call `coord_complete` with a summary
+
+Before merging, always:
+1. Call `coord_merge_check` with the target branch
+2. If conflicts exist, present each one to the user with the TL;DR
+3. Do NOT resolve any conflict without explicit user approval
+4. Use `coord_merge_resolve` for each file after the user decides
+```
+
+### Step 3: Add .git-coord/ to your .gitignore
+
+```
+echo ".git-coord/" >> .gitignore
+```
+
+That's it. The server starts automatically when your AI coding tool launches.
+
+## Available tools
+
+### Coordination tools
+
+`coord_register` — Register what you're about to work on. Provide agent name, intent description, list of files, optional scope, and estimated duration. Returns a session ID and any detected conflicts with other active sessions.
+
+`coord_check` — Check if specific files or scopes have active work by other agents. Pass file paths or a scope name. Returns active sessions touching those areas.
+
+`coord_active` — List all active coordination sessions in the repo. No parameters needed. Returns all registered sessions with intent, files, agent, and start time.
+
+`coord_complete` — Mark your session as done. Pass your session ID and optionally a summary of what was done and the actual files changed.
+
+`coord_plan` — Given a conflict with another session, get a suggested approach to work around it. Pass your intent, your files, the conflicting intent, and the conflicting files. Returns analysis of overlapping vs safe files and a recommended strategy.
+
+### Merge resolution tools
+
+`coord_merge_check` — Before merging, analyze conflicts with the target branch. Pass the branch name (e.g. "dev", "main"). Returns a human-readable summary of each conflict including what both sides changed, who on the team caused it, and why. Uses context from coordination sessions to explain conflicts in terms of team activity, not just diffs.
+
+`coord_merge_resolve` — Resolve a single merge conflict. Pass the file path and a strategy: "ours" (keep our version), "theirs" (accept their version), or "manual" (provide custom content). Only call this after the user has approved the resolution for that specific file.
+
+## How state is stored
+
+Coordination state is stored in `.git-coord/state.json` in the repo root. This file is gitignored. It tracks active and recently completed sessions so the merge tools can cross-reference team activity. Sessions auto-expire at 3x their estimated duration.
+
+## Source
+
+https://github.com/OperatingSystem-1/mcp-git-coord

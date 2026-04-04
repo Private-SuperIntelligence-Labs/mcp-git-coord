@@ -183,4 +183,4 @@ MIT
 
 ---
 
-Open sourced by [Mitosis Labs](https://mitosislabs.ai) — the operating system for autonomous AI agents.
+Open sourced by [Mitosis Labs](https://mitosislabs.ai) — autonomous AI agents that persist, reproduce, and evolve.
