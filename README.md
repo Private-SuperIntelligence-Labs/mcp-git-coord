@@ -1,6 +1,6 @@
 # mcp-git-coord
 
-Stop AI agents from stepping on each other.
+Stop AI agents from stepping on each other — and from blindly destroying each other's work during merges.
 
 ## Who this is for
 
@@ -8,13 +8,16 @@ Teams where multiple developers use AI coding tools (Claude Code, Cursor, Codex)
 
 ## What it does
 
-Detects overlapping work **before** code is written, not at merge time.
+Two things:
 
-When Developer A's agent starts modifying `src/auth/middleware.ts`, Developer B's agent knows — and either works around it or asks the human.
+1. **Prevents overlap** — detects conflicting work *before* code is written, not at merge time.
+2. **Safe merge resolution** — when conflicts exist, walks the human through each one with context about *why* it happened and *who* caused it. Never resolves conflicts without approval.
 
 ## How it works
 
 `mcp-git-coord` is an MCP server. Every MCP-compatible AI coding tool can connect to it.
+
+### Coordination
 
 **1. Agent registers intent before starting work**
 
@@ -43,7 +46,44 @@ Server → "Start with non-overlapping files. Defer auth/middleware.ts until the
 Agent → coord_complete(session_id, summary: "Added rate limiting to auth endpoints")
 ```
 
-Shared state lives in `.git-coord/state.json` in the repo root (gitignored). No infrastructure needed.
+### Merge conflict resolution
+
+**5. Before merging, agent checks for conflicts with full team context**
+
+```
+Agent → coord_merge_check(target_branch: "dev")
+Server →
+  "2 file(s) have conflicting changes.
+   Team activity that contributed:
+     - claude-pj: 'Refactoring auth middleware'
+     - cursor-alex: 'Adding rate limiting to auth endpoints'
+
+   [1] src/auth/middleware.ts
+       Ours:   +15/-3 lines (e.g. "export function authMiddleware(config: AuthConfig)")
+       Theirs: +8/-2 lines (e.g. "const rateLimiter = new RateLimiter(100)")
+       Why:    cursor-alex was working on: 'Adding rate limiting to auth endpoints'
+
+   Ask the user: resolve all automatically, or walk through each conflict interactively?"
+```
+
+**6. Human walks through each conflict**
+
+The agent presents each conflict one at a time. For each file, the human sees:
+- What we changed and why
+- What they changed and why
+- Which team member's work caused it
+
+Then chooses:
+- **Keep ours** — discard their changes to this file
+- **Accept theirs** — discard our changes to this file
+- **Custom** — provide a manual resolution
+
+```
+Agent → coord_merge_resolve(file: "src/auth/middleware.ts", strategy: "theirs")
+Server → "Accepted their version of src/auth/middleware.ts."
+```
+
+No conflict is resolved without the human saying so.
 
 ## Setup
 
@@ -95,9 +135,17 @@ Before starting work, always:
 2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
 3. If no plan is possible, ask the user before proceeding
 4. When done, call `coord_complete` with a summary
+
+Before merging, always:
+1. Call `coord_merge_check` with the target branch
+2. If conflicts exist, present each one to the user with the TL;DR
+3. Do NOT resolve any conflict without explicit user approval
+4. Use `coord_merge_resolve` for each file after the user decides
 ```
 
 ## Tools
+
+### Coordination
 
 | Tool | What it does |
 |------|-------------|
@@ -106,6 +154,19 @@ Before starting work, always:
 | `coord_active` | List all active sessions in the repo. |
 | `coord_complete` | Mark session as done. |
 | `coord_plan` | Given a conflict, suggest a non-overlapping approach. |
+
+### Merge resolution
+
+| Tool | What it does |
+|------|-------------|
+| `coord_merge_check` | Analyze conflicts with target branch. Returns human-readable summaries with team context. |
+| `coord_merge_resolve` | Resolve a single conflict: keep ours, accept theirs, or apply custom content. |
+
+## Why this matters
+
+AI agents working in silos resolve merge conflicts by guessing. They delete code they don't understand, silently drop features other people built, and produce merges that compile but are wrong.
+
+This server gives agents the context they need — *who* changed *what* and *why* — and puts the human in control of every resolution decision.
 
 ## Development
 

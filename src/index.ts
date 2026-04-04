@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { register, check, active, complete } from './state.js';
+import { analyzeConflicts, resolveConflict } from './merge.js';
 
 const server = new McpServer({
   name: 'git-coord',
@@ -152,6 +153,68 @@ server.tool(
     }
 
     return { content: [{ type: 'text' as const, text }] };
+  },
+);
+
+// --- coord_merge_check ---
+server.tool(
+  'coord_merge_check',
+  'Before merging, analyze conflicts with the target branch. Returns human-readable summaries using team context from coordination sessions. ALWAYS call this before merging — never resolve conflicts blindly.',
+  {
+    target_branch: z.string().describe('Branch to merge into (e.g. "dev", "main", "origin/dev")'),
+  },
+  async ({ target_branch }) => {
+    const analysis = analyzeConflicts(target_branch);
+
+    let text = `Merge analysis: current branch → ${analysis.target_branch}\n\n`;
+
+    if (!analysis.has_conflicts) {
+      text += `No conflicts. ${analysis.clean_files.length} file(s) changed, all merge cleanly.\n`;
+      text += `\n${analysis.team_context}`;
+      return { content: [{ type: 'text' as const, text }] };
+    }
+
+    text += `${analysis.team_context}\n\n`;
+    text += `--- CONFLICTS (${analysis.conflicting_files.length}) ---\n`;
+
+    for (let i = 0; i < analysis.conflicting_files.length; i++) {
+      const c = analysis.conflicting_files[i];
+      text += `\n[${i + 1}] ${c.file}\n`;
+      text += `    Ours:   ${c.ours_preview}\n`;
+      text += `    Theirs: ${c.theirs_preview}\n`;
+      text += `    Why:    ${c.context}\n`;
+    }
+
+    if (analysis.clean_files.length > 0) {
+      text += `\n--- CLEAN (${analysis.clean_files.length}) ---\n`;
+      text += analysis.clean_files.map(f => `  ${f}`).join('\n');
+    }
+
+    text += '\n\nAsk the user: resolve all automatically, or walk through each conflict interactively?';
+    text += '\nUse coord_merge_resolve for each conflict. Do NOT resolve conflicts without user approval.';
+
+    return { content: [{ type: 'text' as const, text }] };
+  },
+);
+
+// --- coord_merge_resolve ---
+server.tool(
+  'coord_merge_resolve',
+  'Resolve a single merge conflict. Present the TL;DR to the user first and let them choose: keep ours, accept theirs, or provide custom resolution.',
+  {
+    file: z.string().describe('The conflicting file path'),
+    strategy: z.enum(['ours', 'theirs', 'manual']).describe('"ours" = keep our version, "theirs" = accept their version, "manual" = apply custom content'),
+    manual_content: z.string().optional().describe('Custom file content (only for strategy "manual")'),
+  },
+  async ({ file, strategy, manual_content }) => {
+    const result = resolveConflict(file, strategy, manual_content);
+
+    return {
+      content: [{
+        type: 'text' as const,
+        text: result.ok ? result.message : `Error: ${result.message}`,
+      }],
+    };
   },
 );
 
