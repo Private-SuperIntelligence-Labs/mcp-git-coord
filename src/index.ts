@@ -5,10 +5,11 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { register, check, active, complete } from './state.js';
 import { analyzeConflicts, resolveConflict } from './merge.js';
+import { scanMiFiles, checkMiStatus, setupProject } from './mi.js';
 
 const server = new McpServer({
   name: 'git-coord',
-  version: '0.1.0',
+  version: '0.2.0',
 });
 
 // --- coord_register ---
@@ -215,6 +216,109 @@ server.tool(
         text: result.ok ? result.message : `Error: ${result.message}`,
       }],
     };
+  },
+);
+
+// --- mi_scan ---
+server.tool(
+  'mi_scan',
+  'List all .mi context files in the project. Shows which directories have context docs, their size, and last modified time.',
+  {},
+  async () => {
+    const result = scanMiFiles();
+
+    let text: string;
+    if (result.files.length === 0) {
+      text = 'No .mi context files found in this project.\n\nUse mi_setup to create them — this scans your codebase and generates context scaffolds that save tokens by preventing redundant exploration.';
+    } else {
+      text = `${result.files.length} .mi context file(s) across ${result.directories.length} directory(ies):\n`;
+      for (const f of result.files) {
+        text += `\n  ${f.path} (${f.sizeLines} lines, updated ${f.lastModified.split('T')[0]})`;
+      }
+      text += '\n\nRead the relevant ones before working in those directories.';
+    }
+
+    return { content: [{ type: 'text' as const, text }] };
+  },
+);
+
+// --- mi_status ---
+server.tool(
+  'mi_status',
+  'Check which .mi context files might be stale — source files changed but context docs not updated.',
+  {},
+  async () => {
+    const entries = checkMiStatus();
+
+    if (entries.length === 0) {
+      return { content: [{ type: 'text' as const, text: 'No .mi context files found. Use mi_setup to create them.' }] };
+    }
+
+    let text = 'Context file status:\n';
+    let staleCount = 0;
+
+    for (const e of entries) {
+      if (e.staleReason) {
+        staleCount++;
+        text += `\n  ⚠️  ${e.miFile}\n      ${e.staleReason}\n`;
+      } else {
+        text += `\n  ✓  ${e.miFile} — up to date\n`;
+      }
+    }
+
+    if (staleCount > 0) {
+      text += `\n${staleCount} file(s) may need updating. Read the stale ones, check if your changes affect what they document, and update accordingly.`;
+    } else {
+      text += '\nAll context files are up to date.';
+    }
+
+    return { content: [{ type: 'text' as const, text }] };
+  },
+);
+
+// --- mi_setup ---
+server.tool(
+  'mi_setup',
+  'Set up .mi context files for the project. Scans the codebase, creates .mi/ directories with scaffold context docs in each meaningful subdirectory, and installs Claude Code hooks for automatic context reminders. Run this once when onboarding a project.',
+  {
+    path: z.string().optional().describe('Project root path (defaults to git root)'),
+  },
+  async ({ path }) => {
+    const result = setupProject(path);
+
+    let text = '';
+
+    if (result.created.length > 0) {
+      text += `Created ${result.created.length} context file(s):\n`;
+      for (const f of result.created) {
+        text += `  + ${f}\n`;
+      }
+    }
+
+    if (result.skipped.length > 0) {
+      text += `\nSkipped ${result.skipped.length} directory(ies) (already have .mi/):\n`;
+      for (const s of result.skipped) {
+        text += `  · ${s}\n`;
+      }
+    }
+
+    if (result.hooks.length > 0) {
+      text += `\nInstalled ${result.hooks.length} hook(s):\n`;
+      for (const h of result.hooks) {
+        text += `  + ${h}\n`;
+      }
+    }
+
+    text += '\nNext steps:\n';
+    text += '1. Review each generated CONTEXT.md and fill in the _TODO_ sections\n';
+    text += '2. Delete context files for directories that don\'t need them\n';
+    text += '3. The hooks will remind you to read and update .mi docs automatically\n';
+
+    if (result.created.length === 0 && result.skipped.length === 0) {
+      text = 'No directories found that need .mi context files. The project may be too small, or all directories already have them.';
+    }
+
+    return { content: [{ type: 'text' as const, text }] };
   },
 );
 

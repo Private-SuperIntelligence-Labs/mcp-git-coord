@@ -1,6 +1,6 @@
 # mcp-git-coord
 
-MCP server that coordinates multiple AI coding agents working on the same codebase. Prevents overlapping work and provides human-controlled merge conflict resolution with team context.
+MCP server that coordinates multiple AI coding agents working on the same codebase and maintains .mi context files to cut token usage across sessions.
 
 ## Installation
 
@@ -34,7 +34,11 @@ For Cursor — add to `.cursor/mcp.json`:
 }
 ```
 
-### Step 2: Add coordination rules to your project
+### Step 2: Set up .mi context files
+
+After adding the MCP server, run `mi_setup` to scan your codebase and create .mi/ context directories. This generates scaffold context docs and installs hooks that remind you to read and update them.
+
+### Step 3: Add coordination rules to your project
 
 Add this block to your project's CLAUDE.md, .cursorrules, or equivalent agent instructions file:
 
@@ -42,10 +46,12 @@ Add this block to your project's CLAUDE.md, .cursorrules, or equivalent agent in
 ## Coordination (mcp-git-coord)
 
 Before starting work, always:
-1. Call `coord_register` with your intent and the files you plan to modify
-2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
-3. If no plan is possible, ask the user before proceeding
-4. When done, call `coord_complete` with a summary
+1. Call `mi_scan` to see available context files, read the relevant ones
+2. Call `coord_register` with your intent and the files you plan to modify
+3. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
+4. If no plan is possible, ask the user before proceeding
+5. When done, call `coord_complete` with a summary
+6. Update any .mi context files affected by your changes
 
 Before merging, always:
 1. Call `coord_merge_check` with the target branch
@@ -54,7 +60,7 @@ Before merging, always:
 4. Use `coord_merge_resolve` for each file after the user decides
 ```
 
-### Step 3: Add .git-coord/ to your .gitignore
+### Step 4: Add .git-coord/ to your .gitignore
 
 ```
 echo ".git-coord/" >> .gitignore
@@ -63,6 +69,14 @@ echo ".git-coord/" >> .gitignore
 That's it. The server starts automatically when your AI coding tool launches.
 
 ## Available tools
+
+### Context intelligence (.mi)
+
+`mi_setup` — Scan the codebase, create .mi/ context directories with scaffold docs in each meaningful subdirectory, and install Claude Code hooks for automatic context reminders. Run this once when onboarding a project. Optionally pass a path to the project root.
+
+`mi_scan` — List all .mi context files in the project. Shows which directories have context docs, their size in lines, and when they were last modified.
+
+`mi_status` — Check which .mi context files might be stale. Compares source file modification times against context doc modification times. Reports files that may need updating.
 
 ### Coordination tools
 

@@ -1,19 +1,22 @@
 # mcp-git-coord
 
+**Cut your $200/mo Claude Max token usage in half.** Every AI coding session wastes tokens re-exploring code your last session already understood. `mcp-git-coord` fixes this — plus stops your team's agents from stepping on each other.
+
 [![npm](https://img.shields.io/npm/v/mcp-git-coord)](https://www.npmjs.com/package/mcp-git-coord)
 
-Stop AI agents from stepping on each other — and from blindly destroying each other's work during merges.
+## Two problems, one tool
 
-## Who this is for
+### 1. Token waste — agents re-explore the same code every session
 
-Teams where multiple developers use AI coding tools (Claude Code, Cursor, Codex) on the same repo at the same time.
+Every time you start a new Claude Code / Cursor session, the agent reads hundreds of files to understand your codebase. That's thousands of tokens burned on knowledge that was already built in the last session — then thrown away.
 
-## What it does
+**`.mi` context files** fix this. Each subdirectory maintains a `.mi/` folder with pre-built understanding: architecture, data flow, key files, gotchas. Your agent reads a 200-line context doc instead of re-exploring 50 source files. Hooks remind the agent to read before coding and update after changing.
 
-Two things:
+### 2. Coordination — agents working in silos create conflicts
 
-1. **Prevents overlap** — detects conflicting work *before* code is written, not at merge time.
-2. **Safe merge resolution** — when conflicts exist, walks the human through each one with context about *why* it happened and *who* caused it. Never resolves conflicts without approval.
+When multiple developers use AI coding tools on the same repo, agents don't know about each other's work. They modify the same files, produce conflicting changes, and resolve merge conflicts by guessing — silently deleting features other people built.
+
+**Coordination tools** fix this. Agents register their intent before working, detect conflicts before code is written, and provide human-controlled merge resolution with full team context.
 
 ## Install
 
@@ -21,7 +24,7 @@ Two things:
 npm install -g mcp-git-coord
 ```
 
-Or paste this into Claude Code, Cursor, or any AI coding tool and it will set itself up:
+Or paste this into Claude Code, Cursor, or any MCP-compatible AI tool:
 
 ```
 Install mcp-git-coord by following the instructions at https://raw.githubusercontent.com/OperatingSystem-1/mcp-git-coord/main/llms-full.txt
@@ -43,99 +46,104 @@ Add to your MCP server config (`.claude/settings.json` for Claude Code, `.cursor
 }
 ```
 
-Add to your project's `CLAUDE.md` (or `.cursorrules`):
-
-```markdown
-## Coordination
-
-Before starting work, always:
-1. Call `coord_register` with your intent and the files you plan to modify
-2. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
-3. If no plan is possible, ask the user before proceeding
-4. When done, call `coord_complete` with a summary
-
-Before merging, always:
-1. Call `coord_merge_check` with the target branch
-2. If conflicts exist, present each one to the user with the TL;DR
-3. Do NOT resolve any conflict without explicit user approval
-4. Use `coord_merge_resolve` for each file after the user decides
-```
-
 </details>
 
-## How it works
+## Quick start — set up .mi context files
 
-`mcp-git-coord` is an MCP server. Every MCP-compatible AI coding tool can connect to it.
+After installing, run this in your AI coding tool:
 
-### Coordination
+```
+Set up .mi context files for this project using mi_setup
+```
 
-**1. Agent registers intent before starting work**
+This will:
+1. **Scan your codebase** — find directories with meaningful source code
+2. **Create `.mi/CONTEXT.md`** in each one — scaffolded with file listings and recent git history
+3. **Install hooks** — SessionStart (remind to read), PreToolUse on Read (nudge before changes), PostToolUse on Edit (remind to update), Stop (warn about stale docs)
+
+Then fill in the `_TODO_` sections in each generated context file. The more you invest in these docs, the fewer tokens every future session burns.
+
+## How .mi context files work
+
+```
+your-project/
+├── src/
+│   ├── .mi/
+│   │   └── CONTEXT.md          ← "src/ architecture: API routes, DB layer, auth..."
+│   ├── auth/
+│   │   ├── .mi/
+│   │   │   └── CONTEXT.md      ← "auth: OAuth flow, session management, JWT..."
+│   │   ├── middleware.ts
+│   │   └── session.ts
+│   └── billing/
+│       ├── .mi/
+│       │   └── CONTEXT.md      ← "billing: Stripe integration, credit system..."
+│       ├── stripe.ts
+│       └── credits.ts
+└── .claude/
+    ├── hooks/                   ← auto-installed by mi_setup
+    │   ├── mi-session-start.sh
+    │   ├── mi-read-context.sh
+    │   ├── mi-doc-reminder.sh
+    │   └── mi-stop-check.sh
+    └── settings.json            ← hooks registered here
+```
+
+**The lifecycle:**
+
+1. **Session starts** → hook lists available `.mi` files, agent reads the relevant ones
+2. **Agent reads a file** → hook reminds about `.mi` docs in that directory
+3. **Agent edits a file** → hook reminds to update the `.mi` doc if the change affects it
+4. **Session ends** → hook warns if source files changed but `.mi` docs weren't updated
+
+**The payoff:** Instead of the agent spending 2,000+ tokens exploring `src/auth/` from scratch, it reads a 150-line context doc that tells it everything: how OAuth works, where sessions are stored, what the JWT structure is, and what not to touch. That's a ~10x token reduction for that exploration, every single session.
+
+## How coordination works
+
+### Register intent before working
 
 ```
 Agent → coord_register("Refactoring auth middleware", files: ["src/auth/middleware.ts"])
 Server → "Registered. No conflicts."
 ```
 
-**2. Another agent checks before touching the same files**
+### Detect conflicts before code is written
 
 ```
 Agent → coord_register("Adding rate limiting to auth", files: ["src/auth/middleware.ts"])
 Server → "⚠️ Conflict: cursor-alex is refactoring auth middleware in the same file."
 ```
 
-**3. Agent plans around the conflict or asks the human**
+### Plan around conflicts
 
 ```
 Agent → coord_plan(my_intent, conflict)
 Server → "Start with non-overlapping files. Defer auth/middleware.ts until their session completes."
 ```
 
-**4. Agent marks work done when finished**
-
-```
-Agent → coord_complete(session_id, summary: "Added rate limiting to auth endpoints")
-```
-
-### Merge conflict resolution
-
-**5. Before merging, agent checks for conflicts with full team context**
+### Merge with full team context
 
 ```
 Agent → coord_merge_check(target_branch: "dev")
 Server →
   "2 file(s) have conflicting changes.
-   Team activity that contributed:
-     - claude-pj: 'Refactoring auth middleware'
-     - cursor-alex: 'Adding rate limiting to auth endpoints'
+   src/auth/middleware.ts:
+     Ours:   +15/-3 lines (refactored middleware signature)
+     Theirs: +8/-2 lines (added rate limiter)
+     Why:    cursor-alex was working on 'Adding rate limiting'
 
-   [1] src/auth/middleware.ts
-       Ours:   +15/-3 lines (e.g. "export function authMiddleware(config: AuthConfig)")
-       Theirs: +8/-2 lines (e.g. "const rateLimiter = new RateLimiter(100)")
-       Why:    cursor-alex was working on: 'Adding rate limiting to auth endpoints'
-
-   Ask the user: resolve all automatically, or walk through each conflict interactively?"
+   Ask the user to resolve each conflict."
 ```
 
-**6. Human walks through each conflict**
+## All tools
 
-The agent presents each conflict one at a time. For each file, the human sees:
-- What we changed and why
-- What they changed and why
-- Which team member's work caused it
+### Context intelligence (.mi)
 
-Then chooses:
-- **Keep ours** — discard their changes to this file
-- **Accept theirs** — discard our changes to this file
-- **Custom** — provide a manual resolution
-
-```
-Agent → coord_merge_resolve(file: "src/auth/middleware.ts", strategy: "theirs")
-Server → "Accepted their version of src/auth/middleware.ts."
-```
-
-No conflict is resolved without the human saying so.
-
-## Tools
+| Tool | What it does |
+|------|-------------|
+| `mi_setup` | Scan codebase, create `.mi/` context files, install hooks. Run once per project. |
+| `mi_scan` | List all `.mi` context files with size and last modified. |
+| `mi_status` | Check which `.mi` files are stale — source changed but docs not updated. |
 
 ### Coordination
 
@@ -154,11 +162,26 @@ No conflict is resolved without the human saying so.
 | `coord_merge_check` | Analyze conflicts with target branch. Returns human-readable summaries with team context. |
 | `coord_merge_resolve` | Resolve a single conflict: keep ours, accept theirs, or apply custom content. |
 
-## Why this matters
+## Add coordination rules to your project
 
-AI agents working in silos resolve merge conflicts by guessing. They delete code they don't understand, silently drop features other people built, and produce merges that compile but are wrong.
+Add this to your `CLAUDE.md`, `.cursorrules`, or equivalent:
 
-This server gives agents the context they need — *who* changed *what* and *why* — and puts the human in control of every resolution decision.
+```markdown
+## Coordination (mcp-git-coord)
+
+Before starting work, always:
+1. Call `mi_scan` to see available context files, read the relevant ones
+2. Call `coord_register` with your intent and the files you plan to modify
+3. If conflicts are returned, call `coord_plan` to find a non-overlapping approach
+4. When done, call `coord_complete` with a summary
+5. Update any .mi context files affected by your changes
+
+Before merging, always:
+1. Call `coord_merge_check` with the target branch
+2. If conflicts exist, present each one to the user with the TL;DR
+3. Do NOT resolve any conflict without explicit user approval
+4. Use `coord_merge_resolve` for each file after the user decides
+```
 
 ## Development
 
