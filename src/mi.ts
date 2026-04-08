@@ -309,10 +309,12 @@ function generateHooks(root: string): string[] {
   // 1. SessionStart — remind about .mi files
   const sessionStartScript = `#!/usr/bin/env bash
 # SessionStart hook: remind the agent about .mi context files.
-MI_FILES=$(find "$(pwd)" -name "*.md" -path "*/.mi/*" 2>/dev/null | sort)
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+cd "$ROOT"
+MI_FILES=$(find . -name "*.md" -path "*/.mi/*" 2>/dev/null | sed 's|^\\./||' | sort)
 [ -z "$MI_FILES" ] && exit 0
 COUNT=$(echo "$MI_FILES" | wc -l | tr -d ' ')
-LIST=$(echo "$MI_FILES" | sed "s|$(pwd)/||g" | paste -sd', ' -)
+LIST=$(echo "$MI_FILES" | paste -sd', ' -)
 MSG="This project has \${COUNT} .mi context files: \${LIST}. Read the relevant ones BEFORE diving into code — they contain pre-built understanding that saves tokens. Update them if your work changes what they document."
 jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":$msg}}'
 `;
@@ -322,6 +324,7 @@ jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"SessionStart","a
   // 2. PreToolUse on Read — remind about .mi docs in the directory
   const readContextScript = `#!/usr/bin/env bash
 # PreToolUse hook on Read: remind about .mi context docs in the directory being read.
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 FILE=$(jq -r '.tool_input.file_path // empty' 2>/dev/null)
 [ -z "$FILE" ] && exit 0
 DIR=$(dirname "$FILE")
@@ -329,7 +332,7 @@ while [ "$DIR" != "/" ] && [ "$DIR" != "." ]; do
   if [ -d "$DIR/.mi" ]; then
     MI_FILES=$(ls "$DIR/.mi/"*.md 2>/dev/null | xargs -I{} basename {} | paste -sd', ' -)
     if [ -n "$MI_FILES" ]; then
-      REL_DIR=$(echo "$DIR" | sed "s|$(pwd)/||")
+      REL_DIR=$(echo "$DIR" | sed "s|$ROOT/||")
       MSG="Directory \${REL_DIR} has .mi context docs: \${MI_FILES}. If you haven't read them yet this session, do so before making changes."
       jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":$msg}}'
       exit 0
@@ -345,6 +348,7 @@ exit 0
   // 3. PostToolUse on Edit/Write — remind to update .mi docs
   const docReminderScript = `#!/usr/bin/env bash
 # PostToolUse hook: remind to update .mi docs when source files change.
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 FILE=$(jq -r '.tool_input.file_path // .tool_response.filePath // empty' 2>/dev/null)
 [ -z "$FILE" ] && exit 0
 DIR=$(dirname "$FILE")
@@ -352,7 +356,7 @@ while [ "$DIR" != "/" ] && [ "$DIR" != "." ]; do
   if [ -d "$DIR/.mi" ]; then
     MI_FILES=$(ls "$DIR/.mi/"*.md 2>/dev/null | xargs -I{} basename {} | paste -sd', ' -)
     if [ -n "$MI_FILES" ]; then
-      REL_DIR=$(echo "$DIR" | sed "s|$(pwd)/||")
+      REL_DIR=$(echo "$DIR" | sed "s|$ROOT/||")
       MSG="You modified a file under \${REL_DIR}. Update the .mi context docs (\${MI_FILES}) if your change affects what they document."
       jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":$msg}}'
       exit 0
@@ -368,15 +372,18 @@ exit 0
   // 4. Stop — check for stale .mi docs
   const stopCheckScript = `#!/usr/bin/env bash
 # Stop hook: check if any .mi docs might be stale.
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+cd "$ROOT"
 STALE=""
-for MI_DIR in $(find "$(pwd)" -name ".mi" -type d 2>/dev/null); do
+for MI_DIR in $(find . -name ".mi" -type d 2>/dev/null); do
   PARENT=$(dirname "$MI_DIR")
   for MI_FILE in "$MI_DIR"/*.md; do
     [ -f "$MI_FILE" ] || continue
-    MI_MOD=$(stat -f%m "$MI_FILE" 2>/dev/null || stat -c%Y "$MI_FILE" 2>/dev/null)
-    CHANGED=$(find "$PARENT" -newer "$MI_FILE" -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" -o -name "*.go" 2>/dev/null | grep -v node_modules | grep -v .mi | head -3)
+    # Skip scaffolded files that were never filled in (still contain _TODO_ markers)
+    grep -q '_TODO_' "$MI_FILE" 2>/dev/null && continue
+    CHANGED=$(find "$PARENT" -maxdepth 2 -newer "$MI_FILE" \\( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" -o -name "*.go" \\) 2>/dev/null | grep -v node_modules | grep -v .mi | head -3)
     if [ -n "$CHANGED" ]; then
-      REL_MI=$(echo "$MI_FILE" | sed "s|$(pwd)/||")
+      REL_MI=$(echo "$MI_FILE" | sed 's|^\\./||')
       STALE="\${STALE}  - \${REL_MI}\\n"
     fi
   done
@@ -395,12 +402,16 @@ jq -n --arg msg "$(echo -e "$MSG")" '{"systemMessage":$msg}'
 
   if (!settings.hooks) settings.hooks = {};
 
+  // All hook commands use the project root as CWD to ensure relative paths work
+  // regardless of where Claude Code's shell spawns.
+  const cdPrefix = `cd "${root}" && `;
+
   // SessionStart
   if (!settings.hooks.SessionStart) settings.hooks.SessionStart = [];
   if (!settings.hooks.SessionStart.some((h: any) => h.hooks?.some((hh: any) => hh.command?.includes('mi-session-start')))) {
     settings.hooks.SessionStart.push({
       matcher: '',
-      hooks: [{ type: 'command', command: 'bash .claude/hooks/mi-session-start.sh', timeout: 5 }],
+      hooks: [{ type: 'command', command: `${cdPrefix}bash .claude/hooks/mi-session-start.sh`, timeout: 5 }],
     });
   }
 
@@ -409,7 +420,7 @@ jq -n --arg msg "$(echo -e "$MSG")" '{"systemMessage":$msg}'
   if (!settings.hooks.PreToolUse.some((h: any) => h.matcher === 'Read' && h.hooks?.some((hh: any) => hh.command?.includes('mi-read-context')))) {
     settings.hooks.PreToolUse.push({
       matcher: 'Read',
-      hooks: [{ type: 'command', command: 'bash .claude/hooks/mi-read-context.sh', timeout: 3 }],
+      hooks: [{ type: 'command', command: `${cdPrefix}bash .claude/hooks/mi-read-context.sh`, timeout: 3 }],
     });
   }
 
@@ -418,7 +429,7 @@ jq -n --arg msg "$(echo -e "$MSG")" '{"systemMessage":$msg}'
   if (!settings.hooks.PostToolUse.some((h: any) => h.hooks?.some((hh: any) => hh.command?.includes('mi-doc-reminder')))) {
     settings.hooks.PostToolUse.push({
       matcher: 'Edit|Write',
-      hooks: [{ type: 'command', command: 'bash .claude/hooks/mi-doc-reminder.sh', timeout: 5 }],
+      hooks: [{ type: 'command', command: `${cdPrefix}bash .claude/hooks/mi-doc-reminder.sh`, timeout: 5 }],
     });
   }
 
@@ -427,7 +438,7 @@ jq -n --arg msg "$(echo -e "$MSG")" '{"systemMessage":$msg}'
   if (!settings.hooks.Stop.some((h: any) => h.hooks?.some((hh: any) => hh.command?.includes('mi-stop-check')))) {
     settings.hooks.Stop.push({
       matcher: '',
-      hooks: [{ type: 'command', command: 'bash .claude/hooks/mi-stop-check.sh', timeout: 10 }],
+      hooks: [{ type: 'command', command: `${cdPrefix}bash .claude/hooks/mi-stop-check.sh`, timeout: 10 }],
     });
   }
 

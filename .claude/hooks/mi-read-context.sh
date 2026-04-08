@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# PreToolUse hook on Read: remind about .mi context docs in the directory being read.
+FILE=$(jq -r '.tool_input.file_path // empty' 2>/dev/null)
+[ -z "$FILE" ] && exit 0
+DIR=$(dirname "$FILE")
+while [ "$DIR" != "/" ] && [ "$DIR" != "." ]; do
+  if [ -d "$DIR/.mi" ]; then
+    MI_FILES=$(ls "$DIR/.mi/"*.md 2>/dev/null | xargs -I{} basename {} | paste -sd', ' -)
+    if [ -n "$MI_FILES" ]; then
+      REL_DIR=$(echo "$DIR" | sed "s|$(pwd)/||")
+      MSG="Directory ${REL_DIR} has .mi context docs: ${MI_FILES}. If you haven't read them yet this session, do so before making changes."
+      jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":$msg}}'
+      exit 0
+    fi
+  fi
+  DIR=$(dirname "$DIR")
+done
+exit 0
