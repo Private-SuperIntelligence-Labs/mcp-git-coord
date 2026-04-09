@@ -59,7 +59,7 @@ src/
 | `mi-session-start.sh` | SessionStart | — | Lists .mi files, injects additionalContext |
 | `mi-read-context.sh` | PreToolUse | Read | Walks up from file dir to find .mi/, reminds agent |
 | `mi-doc-reminder.sh` | PostToolUse | Edit\|Write | Walks up from file dir to find .mi/, reminds to update |
-| `mi-stop-check.sh` | Stop | — | `find -newer` to detect stale .mi files, emits systemMessage |
+| `mi-stop-check.sh` | Stop | — | `find -newer` to detect stale .mi files + lists changed source files, emits MANDATORY instruction for agent to read and update affected .mi docs (skipping unrelated ones) |
 
 **Settings merge:** `generateHooks` reads existing `.claude/settings.json`, appends hooks only if not already present (checks command string), writes back. Does not clobber existing hooks.
 

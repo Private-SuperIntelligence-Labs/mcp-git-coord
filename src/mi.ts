@@ -369,9 +369,9 @@ exit 0
   writeFileSync(join(hooksDir, 'mi-doc-reminder.sh'), docReminderScript, { mode: 0o755 });
   installed.push('.claude/hooks/mi-doc-reminder.sh');
 
-  // 4. Stop — check for stale .mi docs
+  // 4. Stop — check for stale .mi docs and instruct agent to update them
   const stopCheckScript = `#!/usr/bin/env bash
-# Stop hook: check if any .mi docs might be stale.
+# Stop hook: detect stale .mi docs and instruct agent to update them.
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT"
 STALE=""
@@ -381,15 +381,16 @@ for MI_DIR in $(find . -name ".mi" -type d 2>/dev/null); do
     [ -f "$MI_FILE" ] || continue
     # Skip scaffolded files that were never filled in (still contain _TODO_ markers)
     grep -q '_TODO_' "$MI_FILE" 2>/dev/null && continue
-    CHANGED=$(find "$PARENT" -maxdepth 2 -newer "$MI_FILE" \\( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" -o -name "*.go" \\) 2>/dev/null | grep -v node_modules | grep -v .mi | head -3)
+    CHANGED=$(find "$PARENT" -maxdepth 2 -newer "$MI_FILE" \\( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" -o -name "*.go" -o -name "*.css" \\) 2>/dev/null | grep -v node_modules | grep -v .mi | head -5)
     if [ -n "$CHANGED" ]; then
       REL_MI=$(echo "$MI_FILE" | sed 's|^\\./||')
-      STALE="\${STALE}  - \${REL_MI}\\n"
+      REL_CHANGED=$(echo "$CHANGED" | sed 's|^\\./||' | paste -sd', ' -)
+      STALE="\${STALE}  - \${REL_MI} (changed files: \${REL_CHANGED})\\n"
     fi
   done
 done
 [ -z "$STALE" ] && exit 0
-MSG="Potentially stale .mi context docs:\\n\${STALE}Consider updating before ending the session."
+MSG="MANDATORY: The following .mi context docs may be stale due to source file changes this session:\\n\${STALE}\\nBefore stopping, you MUST:\\n1. Read each stale .mi doc listed above\\n2. Read the changed source files to understand what changed\\n3. If your changes affect what the .mi doc describes, update it to reflect the current state\\n4. If your changes are unrelated to what the .mi doc covers (e.g. a CSS animation fix doesn't affect an onboarding pipeline doc), skip it — do NOT update docs unnecessarily"
 jq -n --arg msg "$(echo -e "$MSG")" '{"systemMessage":$msg}'
 `;
   writeFileSync(join(hooksDir, 'mi-stop-check.sh'), stopCheckScript, { mode: 0o755 });
