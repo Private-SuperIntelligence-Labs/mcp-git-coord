@@ -2,7 +2,7 @@
 
 > MCP server for AI agent coordination + .mi context intelligence.
 > npm package: `mcp-git-coord` (v0.2.0)
-> Repo: github.com/OperatingSystem-1/mcp-git-coord
+> Repo: github.com/Private-SuperIntelligence-Labs/mcp-git-coord
 
 ---
 
