@@ -102,4 +102,4 @@ Coordination state is stored in `.git-coord/state.json` in the repo root. This f
 
 ## Source
 
-https://github.com/OperatingSystem-1/mcp-git-coord
+https://github.com/Private-SuperIntelligence-Labs/mcp-git-coord

@@ -14,9 +14,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/OperatingSystem-1/mcp-git-coord"
+    "url": "https://github.com/Private-SuperIntelligence-Labs/mcp-git-coord"
   },
-  "homepage": "https://github.com/OperatingSystem-1/mcp-git-coord",
+  "homepage": "https://github.com/Private-SuperIntelligence-Labs/mcp-git-coord",
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/index.ts",

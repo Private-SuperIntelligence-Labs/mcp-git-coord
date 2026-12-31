@@ -27,7 +27,7 @@ npm install -g mcp-git-coord
 Or paste this into Claude Code, Cursor, or any MCP-compatible AI tool:
 
 ```
-Install mcp-git-coord by following the instructions at https://raw.githubusercontent.com/OperatingSystem-1/mcp-git-coord/main/llms-full.txt
+Install mcp-git-coord by following the instructions at https://raw.githubusercontent.com/Private-SuperIntelligence-Labs/mcp-git-coord/main/llms-full.txt
 ```
 
 <details>
@@ -186,7 +186,7 @@ Before merging, always:
 ## Development
 
 ```bash
-git clone https://github.com/OperatingSystem-1/mcp-git-coord
+git clone https://github.com/Private-SuperIntelligence-Labs/mcp-git-coord
 cd mcp-git-coord
 npm install
 npm run dev
